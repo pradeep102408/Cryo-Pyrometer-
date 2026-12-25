@@ -1,0 +1,726 @@
+(() => {
+  const canvas = document.getElementById("gameCanvas");
+  const ctx = canvas.getContext("2d");
+
+  const scoreEl = document.getElementById("score");
+  const bestEl = document.getElementById("best");
+  const heatFillEl = document.getElementById("heat-fill");
+  const overlayEl = document.getElementById("overlay");
+  const overlayTitleEl = document.getElementById("overlay-title");
+  const overlaySubEl = document.getElementById("overlay-sub");
+  const startBtn = document.getElementById("start-btn");
+
+  const W = canvas.width;
+  const H = canvas.height;
+  const FLOOR_Y = 472;
+
+  // Game state
+  let mode = "title"; // "title" | "playing" | "gameover"
+  let score = 0;
+  let best = Number(localStorage.getItem("frost_vault_best") || 0);
+  let heat = 100;
+  let elapsed = 0;
+  let shake = 0;
+  let lastTime = performance.now();
+
+  bestEl.textContent = best;
+
+  // Input
+  const keys = new Set();
+  let jumpBuffer = 0;
+
+  window.addEventListener("keydown", (e) => {
+    const code = e.code;
+    if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Space"].includes(code)) {
+      e.preventDefault();
+    }
+    if (!keys.has(code) && (code === "Space" || code === "ArrowUp" || code === "KeyW")) {
+      jumpBuffer = 0.14;
+    }
+    keys.add(code);
+
+    if (code === "KeyR" && mode === "gameover") {
+      startGame();
+    }
+  });
+
+  window.addEventListener("keyup", (e) => {
+    keys.delete(e.code);
+  });
+
+  startBtn.addEventListener("click", startGame);
+
+  // World platforms
+  const platforms = [
+    { x: 0, y: FLOOR_Y, w: W, h: H - FLOOR_Y, isFloor: true },
+    { x: 96, y: 368, w: 190, h: 22 },
+    { x: 674, y: 368, w: 190, h: 22 },
+    { x: 360, y: 298, w: 240, h: 22 },
+    { x: 160, y: 212, w: 150, h: 20 },
+    { x: 650, y: 212, w: 150, h: 20 },
+  ];
+
+  // Background snow particles
+  const snowflakes = Array.from({ length: 85 }, () => ({
+    x: Math.random() * W,
+    y: Math.random() * H,
+    r: 1 + Math.random() * 2.4,
+    vy: 18 + Math.random() * 34,
+    vx: -12 + Math.random() * 24,
+    a: 0.25 + Math.random() * 0.55,
+  }));
+
+  // Decorative ceiling icicles
+  const ceilingIcicles = [];
+  for (let x = 22; x < W - 20; x += 26 + Math.random() * 22) {
+    ceilingIcicles.push({
+      x,
+      w: 8 + Math.random() * 14,
+      h: 22 + Math.random() * 48,
+    });
+  }
+
+  // Player
+  const player = {
+    x: W / 2 - 17,
+    y: FLOOR_Y - 46,
+    w: 34,
+    h: 46,
+    vx: 0,
+    vy: 0,
+    onGround: false,
+    coyote: 0,
+    facing: 1,
+    anim: 0,
+    squashX: 1,
+    squashY: 1,
+    hurtTimer: 0,
+    scarf: Array.from({ length: 6 }, () => ({ x: W / 2, y: FLOOR_Y - 30 })),
+  };
+
+  // Entities
+  let cores = [];
+  let shards = [];
+  let particles = [];
+  let coreSpawnTimer = 0;
+  let shardSpawnTimer = 0;
+
+  function startGame() {
+    mode = "playing";
+    score = 0;
+    heat = 100;
+    elapsed = 0;
+    shake = 0;
+
+    player.x = W / 2 - player.w / 2;
+    player.y = FLOOR_Y - player.h;
+    player.vx = 0;
+    player.vy = 0;
+    player.onGround = true;
+    player.coyote = 0;
+    player.facing = 1;
+    player.hurtTimer = 0;
+    player.scarf.forEach((p) => {
+      p.x = player.x + player.w / 2;
+      p.y = player.y + 18;
+    });
+
+    cores = [];
+    shards = [];
+    particles = [];
+    coreSpawnTimer = 0.2;
+    shardSpawnTimer = 1.1;
+
+    spawnCore();
+    spawnCore();
+
+    scoreEl.textContent = "0";
+    heatFillEl.style.width = "100%";
+    overlayEl.classList.add("hidden");
+  }
+
+  function endGame(reason) {
+    mode = "gameover";
+    if (score > best) {
+      best = score;
+      localStorage.setItem("frost_vault_best", String(best));
+      bestEl.textContent = best;
+    }
+    overlayTitleEl.textContent = "FROZEN OUT";
+    overlaySubEl.textContent = `${reason} — Final Score: ${score}`;
+    startBtn.textContent = "PLAY AGAIN";
+    overlayEl.classList.remove("hidden");
+  }
+
+  function spawnCore() {
+    const plat = platforms[Math.floor(Math.random() * platforms.length)];
+    const x = plat.x + 34 + Math.random() * Math.max(20, plat.w - 68);
+    const y = plat.y - 30;
+    cores.push({
+      x,
+      y,
+      baseY: y,
+      r: 12,
+      phase: Math.random() * Math.PI * 2,
+    });
+  }
+
+  function spawnShard() {
+    const x = 36 + Math.random() * (W - 72);
+    const speed = 220 + Math.min(220, elapsed * 5) + Math.random() * 80;
+    shards.push({
+      x,
+      y: -36,
+      w: 16,
+      h: 34,
+      vy: speed,
+      warning: 0.45,
+    });
+  }
+
+  function emitBurst(x, y, color, count = 14, speed = 170) {
+    for (let i = 0; i < count; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const s = 40 + Math.random() * speed;
+      particles.push({
+        x,
+        y,
+        vx: Math.cos(a) * s,
+        vy: Math.sin(a) * s - 40,
+        life: 0.35 + Math.random() * 0.35,
+        maxLife: 0.7,
+        r: 2 + Math.random() * 3.5,
+        color,
+      });
+    }
+  }
+
+  function update(dt) {
+    // Always animate ambient snow
+    for (const f of snowflakes) {
+      f.x += f.vx * dt;
+      f.y += f.vy * dt;
+      if (f.y > H + 10) {
+        f.y = -10;
+        f.x = Math.random() * W;
+      }
+      if (f.x < -10) f.x = W + 10;
+      if (f.x > W + 10) f.x = -10;
+    }
+
+    if (mode !== "playing") {
+      // Gentle idle animation on title screen
+      player.anim += dt * 3;
+      updateScarf(dt);
+      return;
+    }
+
+    elapsed += dt;
+    if (shake > 0) shake = Math.max(0, shake - dt * 24);
+    if (player.hurtTimer > 0) player.hurtTimer -= dt;
+    if (jumpBuffer > 0) jumpBuffer -= dt;
+
+    // Heat drains gradually, faster over time
+    const drain = 3.2 + Math.min(3.5, elapsed * 0.05);
+    heat = Math.max(0, heat - drain * dt);
+    if (heat <= 0) {
+      endGame("Your core heat reached zero");
+      return;
+    }
+
+    // Horizontal movement
+    const left = keys.has("ArrowLeft") || keys.has("KeyA");
+    const right = keys.has("ArrowRight") || keys.has("KeyD");
+    const moveDir = (right ? 1 : 0) - (left ? 1 : 0);
+
+    const accel = player.onGround ? 2200 : 1500;
+    const maxSpeed = 310;
+    if (moveDir !== 0) {
+      player.vx += moveDir * accel * dt;
+      player.facing = moveDir;
+      player.anim += dt * 11;
+    } else {
+      const friction = player.onGround ? 1900 : 600;
+      if (Math.abs(player.vx) <= friction * dt) player.vx = 0;
+      else player.vx -= Math.sign(player.vx) * friction * dt;
+      player.anim += dt * 2.5;
+    }
+    player.vx = Math.max(-maxSpeed, Math.min(maxSpeed, player.vx));
+
+    // Coyote time & Jump buffer
+    if (player.onGround) player.coyote = 0.12;
+    else player.coyote = Math.max(0, player.coyote - dt);
+
+    if (jumpBuffer > 0 && player.coyote > 0) {
+      player.vy = -575;
+      player.onGround = false;
+      player.coyote = 0;
+      jumpBuffer = 0;
+      player.squashX = 0.8;
+      player.squashY = 1.24;
+      emitBurst(player.x + player.w / 2, player.y + player.h, "#bde8ff", 6, 90);
+    }
+
+    // Gravity
+    const prevBottom = player.y + player.h;
+    player.vy += 1420 * dt;
+    player.vy = Math.min(820, player.vy);
+
+    // Move & collide
+    player.x += player.vx * dt;
+    if (player.x < 12) {
+      player.x = 12;
+      player.vx = 0;
+    } else if (player.x + player.w > W - 12) {
+      player.x = W - 12 - player.w;
+      player.vx = 0;
+    }
+
+    const wasGround = player.onGround;
+    player.onGround = false;
+    player.y += player.vy * dt;
+
+    for (const p of platforms) {
+      const overlapsX = player.x + player.w > p.x && player.x < p.x + p.w;
+      if (p.isFloor) {
+        if (player.y + player.h >= p.y) {
+          player.y = p.y - player.h;
+          player.vy = 0;
+          player.onGround = true;
+        }
+      } else if (
+        overlapsX &&
+        player.vy >= 0 &&
+        prevBottom <= p.y + 8 &&
+        player.y + player.h >= p.y
+      ) {
+        player.y = p.y - player.h;
+        player.vy = 0;
+        player.onGround = true;
+      }
+    }
+
+    if (!wasGround && player.onGround) {
+      player.squashX = 1.22;
+      player.squashY = 0.82;
+    }
+
+    player.squashX += (1 - player.squashX) * Math.min(1, dt * 12);
+    player.squashY += (1 - player.squashY) * Math.min(1, dt * 12);
+
+    updateScarf(dt);
+
+    // Spawners
+    coreSpawnTimer -= dt;
+    if (coreSpawnTimer <= 0 && cores.length < 4) {
+      spawnCore();
+      coreSpawnTimer = 2.0 + Math.random() * 1.4;
+    }
+
+    shardSpawnTimer -= dt;
+    if (shardSpawnTimer <= 0) {
+      spawnShard();
+      const base = Math.max(0.55, 1.5 - elapsed * 0.02);
+      shardSpawnTimer = base + Math.random() * 0.5;
+    }
+
+    // Update cores
+    const px = player.x + player.w / 2;
+    const py = player.y + player.h / 2;
+    for (let i = cores.length - 1; i >= 0; i--) {
+      const c = cores[i];
+      c.phase += dt * 4;
+      c.y = c.baseY + Math.sin(c.phase) * 5;
+      const dist = Math.hypot(px - c.x, py - c.y);
+      if (dist < c.r + 24) {
+        score += 10;
+        heat = Math.min(100, heat + 18);
+        scoreEl.textContent = String(score);
+        emitBurst(c.x, c.y, "#ffcb57", 16, 190);
+        cores.splice(i, 1);
+      }
+    }
+
+    // Update falling icicle shards
+    for (let i = shards.length - 1; i >= 0; i--) {
+      const s = shards[i];
+      if (s.warning > 0) {
+        s.warning -= dt;
+        continue;
+      }
+      s.y += s.vy * dt;
+
+      if (s.y + s.h >= FLOOR_Y) {
+        emitBurst(s.x, FLOOR_Y, "#a9e4ff", 10, 130);
+        shards.splice(i, 1);
+        continue;
+      }
+
+      if (
+        player.hurtTimer <= 0 &&
+        s.x + s.w * 0.35 > player.x + 4 &&
+        s.x - s.w * 0.35 < player.x + player.w - 4 &&
+        s.y + s.h > player.y + 6 &&
+        s.y < player.y + player.h
+      ) {
+        heat = Math.max(0, heat - 22);
+        player.hurtTimer = 0.7;
+        shake = 9;
+        emitBurst(s.x, s.y + s.h * 0.6, "#7fd8ff", 18, 220);
+        shards.splice(i, 1);
+        if (heat <= 0) {
+          endGame("Struck by a falling icicle");
+          return;
+        }
+      }
+    }
+
+    // Update particles
+    for (let i = particles.length - 1; i >= 0; i--) {
+      const pt = particles[i];
+      pt.x += pt.vx * dt;
+      pt.y += pt.vy * dt;
+      pt.vy += 320 * dt;
+      pt.life -= dt;
+      if (pt.life <= 0) particles.splice(i, 1);
+    }
+
+    // Update HUD
+    heatFillEl.style.width = `${heat}%`;
+  }
+
+  function updateScarf(dt) {
+    const anchorX = player.x + player.w / 2 - player.facing * 6;
+    const anchorY = player.y + 19;
+    player.scarf[0].x = anchorX;
+    player.scarf[0].y = anchorY;
+    for (let i = 1; i < player.scarf.length; i++) {
+      const prev = player.scarf[i - 1];
+      const cur = player.scarf[i];
+      cur.x += (prev.x - player.facing * 7 - cur.x) * Math.min(1, dt * 16);
+      cur.y += (prev.y + Math.sin(player.anim * 1.4 + i) * 1.8 - cur.y) * Math.min(1, dt * 16);
+    }
+  }
+
+  // Drawing helpers
+  function drawVaultBackground() {
+    // Deep glacial gradient sky/wall
+    const bg = ctx.createLinearGradient(0, 0, 0, H);
+    bg.addColorStop(0, "#0b1e30");
+    bg.addColorStop(0.55, "#12344d");
+    bg.addColorStop(1, "#184661");
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, W, H);
+
+    // Subtle vaulted radial glow in center
+    const glow = ctx.createRadialGradient(W / 2, 210, 20, W / 2, 210, 380);
+    glow.addColorStop(0, "rgba(130, 224, 255, 0.24)");
+    glow.addColorStop(0.5, "rgba(62, 165, 222, 0.08)");
+    glow.addColorStop(1, "rgba(10, 25, 42, 0)");
+    ctx.fillStyle = glow;
+    ctx.fillRect(0, 0, W, H);
+
+    // Distant stone vault arches
+    ctx.save();
+    for (let i = 0; i < 3; i++) {
+      const cx = 160 + i * 320;
+      ctx.fillStyle = "rgba(9, 24, 38, 0.55)";
+      ctx.beginPath();
+      ctx.moveTo(cx - 110, FLOOR_Y);
+      ctx.lineTo(cx - 110, 210);
+      ctx.arc(cx, 210, 110, Math.PI, 0, false);
+      ctx.lineTo(cx + 110, FLOOR_Y);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.strokeStyle = "rgba(128, 212, 255, 0.14)";
+      ctx.lineWidth = 3;
+      ctx.stroke();
+    }
+    ctx.restore();
+
+    // Central cryo rosette window
+    ctx.save();
+    ctx.translate(W / 2, 185);
+    ctx.strokeStyle = "rgba(170, 232, 255, 0.28)";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(0, 0, 74, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(0, 0, 44, 0, Math.PI * 2);
+    ctx.stroke();
+    for (let i = 0; i < 8; i++) {
+      const a = (i * Math.PI) / 4;
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.lineTo(Math.cos(a) * 74, Math.sin(a) * 74);
+      ctx.stroke();
+    }
+    ctx.restore();
+
+    // Frosted pillars framing the vault
+    const pillarXs = [0, 300, 628, 928];
+    for (const px of pillarXs) {
+      const pw = px === 0 || px === 928 ? 32 : 32;
+      const pg = ctx.createLinearGradient(px, 0, px + pw, 0);
+      pg.addColorStop(0, "#10283c");
+      pg.addColorStop(0.5, "#1f4966");
+      pg.addColorStop(1, "#0d2233");
+      ctx.fillStyle = pg;
+      ctx.fillRect(px, 0, pw, FLOOR_Y);
+
+      // Ice highlight edge
+      ctx.fillStyle = "rgba(182, 238, 255, 0.22)";
+      ctx.fillRect(px + 2, 0, 3, FLOOR_Y);
+    }
+
+    // Hanging vault lanterns
+    const lanterns = [160, 480, 800];
+    for (const lx of lanterns) {
+      const ly = 96;
+      ctx.strokeStyle = "rgba(150, 200, 228, 0.35)";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(lx, 0);
+      ctx.lineTo(lx, ly);
+      ctx.stroke();
+
+      const lg = ctx.createRadialGradient(lx, ly + 8, 2, lx, ly + 8, 52);
+      lg.addColorStop(0, "rgba(255, 206, 115, 0.55)");
+      lg.addColorStop(0.45, "rgba(255, 168, 76, 0.16)");
+      lg.addColorStop(1, "rgba(255, 168, 76, 0)");
+      ctx.fillStyle = lg;
+      ctx.beginPath();
+      ctx.arc(lx, ly + 8, 52, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = "#ffe39f";
+      ctx.fillRect(lx - 5, ly, 10, 14);
+      ctx.strokeStyle = "#3a5a73";
+      ctx.strokeRect(lx - 5, ly, 10, 14);
+    }
+
+    // Ceiling icicles
+    ctx.fillStyle = "rgba(195, 240, 255, 0.65)";
+    for (const ic of ceilingIcicles) {
+      ctx.beginPath();
+      ctx.moveTo(ic.x - ic.w / 2, 0);
+      ctx.lineTo(ic.x + ic.w / 2, 0);
+      ctx.lineTo(ic.x, ic.h);
+      ctx.closePath();
+      ctx.fill();
+    }
+
+    // Ambient falling snow behind foreground
+    for (const f of snowflakes) {
+      ctx.fillStyle = `rgba(226, 247, 255, ${f.a})`;
+      ctx.beginPath();
+      ctx.arc(f.x, f.y, f.r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  function drawPlatforms() {
+    for (const p of platforms) {
+      if (p.isFloor) {
+        const fg = ctx.createLinearGradient(0, p.y, 0, H);
+        fg.addColorStop(0, "#7ecce8");
+        fg.addColorStop(0.18, "#295a7a");
+        fg.addColorStop(1, "#0d2233");
+        ctx.fillStyle = fg;
+        ctx.fillRect(p.x, p.y, p.w, p.h);
+
+        // Ice top gloss line
+        ctx.fillStyle = "rgba(230, 250, 255, 0.78)";
+        ctx.fillRect(p.x, p.y, p.w, 4);
+      } else {
+        // Frosted stone ledge
+        ctx.fillStyle = "#173c57";
+        ctx.beginPath();
+        ctx.roundRect(p.x, p.y, p.w, p.h, 7);
+        ctx.fill();
+
+        // Frost cap
+        ctx.fillStyle = "#c9efff";
+        ctx.beginPath();
+        ctx.roundRect(p.x, p.y, p.w, 7, [7, 7, 2, 2]);
+        ctx.fill();
+
+        ctx.strokeStyle = "rgba(180, 232, 255, 0.35)";
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+      }
+    }
+  }
+
+  function drawCores() {
+    for (const c of cores) {
+      const pulse = 1 + Math.sin(c.phase * 1.5) * 0.12;
+      const g = ctx.createRadialGradient(c.x, c.y, 2, c.x, c.y, 34 * pulse);
+      g.addColorStop(0, "rgba(255, 224, 130, 0.9)");
+      g.addColorStop(0.45, "rgba(255, 146, 43, 0.35)");
+      g.addColorStop(1, "rgba(255, 146, 43, 0)");
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(c.x, c.y, 34 * pulse, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Diamond thermal crystal
+      ctx.save();
+      ctx.translate(c.x, c.y);
+      ctx.scale(pulse, pulse);
+      ctx.fillStyle = "#ffb703";
+      ctx.beginPath();
+      ctx.moveTo(0, -13);
+      ctx.lineTo(10, 0);
+      ctx.lineTo(0, 13);
+      ctx.lineTo(-10, 0);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.fillStyle = "#fff1b8";
+      ctx.beginPath();
+      ctx.moveTo(0, -7);
+      ctx.lineTo(5, 0);
+      ctx.lineTo(0, 7);
+      ctx.lineTo(-5, 0);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    }
+  }
+
+  function drawShards() {
+    for (const s of shards) {
+      if (s.warning > 0) {
+        // Subtle telegraph indicator at the ceiling
+        const alpha = 0.45 + Math.sin(performance.now() * 0.03) * 0.35;
+        ctx.fillStyle = `rgba(145, 225, 255, ${alpha})`;
+        ctx.beginPath();
+        ctx.moveTo(s.x - 8, 6);
+        ctx.lineTo(s.x + 8, 6);
+        ctx.lineTo(s.x, 22);
+        ctx.closePath();
+        ctx.fill();
+        continue;
+      }
+
+      ctx.save();
+      ctx.fillStyle = "#b5eeff";
+      ctx.beginPath();
+      ctx.moveTo(s.x - s.w / 2, s.y);
+      ctx.lineTo(s.x + s.w / 2, s.y);
+      ctx.lineTo(s.x, s.y + s.h);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.fillStyle = "#e9fbff";
+      ctx.beginPath();
+      ctx.moveTo(s.x - s.w / 4, s.y);
+      ctx.lineTo(s.x + 2, s.y);
+      ctx.lineTo(s.x, s.y + s.h - 4);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    }
+  }
+
+  function drawPlayer() {
+    const blink = player.hurtTimer > 0 && Math.floor(player.hurtTimer * 18) % 2 === 0;
+    if (blink) return;
+
+    // Flowing scarf behind player
+    ctx.strokeStyle = "#ff6b35";
+    ctx.lineWidth = 7;
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+    ctx.beginPath();
+    ctx.moveTo(player.scarf[0].x, player.scarf[0].y);
+    for (let i = 1; i < player.scarf.length; i++) {
+      ctx.lineTo(player.scarf[i].x, player.scarf[i].y);
+    }
+    ctx.stroke();
+
+    const cx = player.x + player.w / 2;
+    const bottom = player.y + player.h;
+
+    ctx.save();
+    ctx.translate(cx, bottom);
+    ctx.scale(player.squashX, player.squashY);
+
+    // Legs (simple run swing)
+    const stride = player.onGround && Math.abs(player.vx) > 20 ? Math.sin(player.anim * 1.6) * 5 : 0;
+    ctx.fillStyle = "#203647";
+    ctx.fillRect(-10 + stride * 0.6, -12, 8, 12);
+    ctx.fillRect(2 - stride * 0.6, -12, 8, 12);
+
+    // Coat / torso
+    ctx.fillStyle = "#e6f4fb";
+    ctx.beginPath();
+    ctx.roundRect(-14, -34, 28, 24, 8);
+    ctx.fill();
+
+    // Accent belt
+    ctx.fillStyle = "#2c536e";
+    ctx.fillRect(-14, -18, 28, 4);
+
+    // Helmet / hood
+    ctx.fillStyle = "#f2fbff";
+    ctx.beginPath();
+    ctx.roundRect(-13, -48, 26, 20, 10);
+    ctx.fill();
+
+    // Glowing visor facing movement direction
+    const vx = player.facing === 1 ? -1 : -11;
+    ctx.fillStyle = "#3ad1ff";
+    ctx.beginPath();
+    ctx.roundRect(vx, -43, 12, 9, 4);
+    ctx.fill();
+
+    ctx.fillStyle = "rgba(255, 255, 255, 0.7)";
+    ctx.fillRect(vx + 2, -41, 4, 3);
+
+    ctx.restore();
+  }
+
+  function drawParticles() {
+    for (const pt of particles) {
+      const alpha = Math.max(0, pt.life / pt.maxLife);
+      ctx.globalAlpha = alpha;
+      ctx.fillStyle = pt.color;
+      ctx.beginPath();
+      ctx.arc(pt.x, pt.y, pt.r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  function render() {
+    ctx.save();
+    if (shake > 0) {
+      const dx = (Math.random() - 0.5) * shake * 2;
+      const dy = (Math.random() - 0.5) * shake * 2;
+      ctx.translate(dx, dy);
+    }
+
+    drawVaultBackground();
+    drawPlatforms();
+    drawCores();
+    drawShards();
+    drawPlayer();
+    drawParticles();
+
+    ctx.restore();
+  }
+
+  function loop(now) {
+    const dt = Math.min(0.05, (now - lastTime) / 1000);
+    lastTime = now;
+    update(dt);
+    render();
+    requestAnimationFrame(loop);
+  }
+
+  requestAnimationFrame(loop);
+})();
