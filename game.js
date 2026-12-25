@@ -614,6 +614,36 @@
       }
     }
 
+    // Check collision with angled bumper walls (solid bounce)
+    const pCx = player.x + player.w / 2;
+    const pCy = player.y + player.h / 2;
+    const pRadius = 18;
+    for (const b of bumpers) {
+      const abx = b.x2 - b.x1;
+      const aby = b.y2 - b.y1;
+      const abLenSq = abx * abx + aby * aby;
+      const t = Math.max(0, Math.min(1, ((pCx - b.x1) * abx + (pCy - b.y1) * aby) / abLenSq));
+      const cx = b.x1 + abx * t;
+      const cy = b.y1 + aby * t;
+      const dx = pCx - cx;
+      const dy = pCy - cy;
+      const dist = Math.hypot(dx, dy);
+      if (dist < pRadius && dist > 0.001) {
+        const nx = dx / dist;
+        const ny = dy / dist;
+        const overlap = pRadius - dist;
+        player.x += nx * overlap;
+        player.y += ny * overlap;
+        const dot = player.vx * nx + player.vy * ny;
+        if (dot < 0) {
+          player.vx = (player.vx - 1.6 * dot * nx);
+          player.vy = (player.vy - 1.6 * dot * ny);
+          b.hit = 0.85;
+          emitBurst(cx, cy, "#7ff7ff", 6, 110);
+        }
+      }
+    }
+
     // Check collision with jagged ice obstacles
     if (player.hurtTimer <= 0) {
       for (const ob of iceObstacles) {
