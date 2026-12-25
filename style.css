@@ -82,6 +82,42 @@ body {
   transition: width 0.08s linear;
 }
 
+.pyrometer-wrap {
+  gap: 8px;
+}
+
+.pyro-btn {
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  border: 1px solid rgba(140, 215, 255, 0.35);
+  background: rgba(20, 52, 78, 0.85);
+  color: #e6f6ff;
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: background 0.15s ease, transform 0.1s ease;
+}
+
+.pyro-btn:hover {
+  background: rgba(45, 102, 145, 0.9);
+}
+
+.pyro-btn:active {
+  transform: scale(0.92);
+}
+
+.pyro-val {
+  min-width: 72px;
+  text-align: center;
+  font-size: 17px;
+  color: #ffd166;
+}
+
 .canvas-wrap {
   position: relative;
   border-radius: 16px;

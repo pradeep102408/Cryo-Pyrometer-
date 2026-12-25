@@ -5,6 +5,9 @@
   const scoreEl = document.getElementById("score");
   const bestEl = document.getElementById("best");
   const heatFillEl = document.getElementById("heat-fill");
+  const kilnTempEl = document.getElementById("kiln-temp");
+  const tempDownBtn = document.getElementById("temp-down");
+  const tempUpBtn = document.getElementById("temp-up");
   const overlayEl = document.getElementById("overlay");
   const overlayTitleEl = document.getElementById("overlay-title");
   const overlaySubEl = document.getElementById("overlay-sub");
@@ -22,6 +25,17 @@
   let elapsed = 0;
   let shake = 0;
   let lastTime = performance.now();
+
+  // Pyrometer / Kiln temperature (400°C - 1200°C, optimal 650°C - 900°C)
+  let kilnTemp = 750;
+  let targetKilnTemp = 750;
+
+  function adjustKilnTemp(delta) {
+    targetKilnTemp = Math.max(400, Math.min(1200, targetKilnTemp + delta));
+  }
+
+  tempDownBtn.addEventListener("click", () => adjustKilnTemp(-50));
+  tempUpBtn.addEventListener("click", () => adjustKilnTemp(50));
 
   bestEl.textContent = best;
 
@@ -53,6 +67,9 @@
     if (code >= "Digit1" && code <= "Digit6") {
       setPlayerColor(Number(code.replace("Digit", "")) - 1);
     }
+
+    if (code === "KeyQ") adjustKilnTemp(-50);
+    if (code === "KeyE") adjustKilnTemp(50);
 
     keys.add(code);
     if (key.startsWith("Arrow")) keys.add(key);
@@ -271,8 +288,17 @@
     if (player.hurtTimer > 0) player.hurtTimer -= dt;
     if (jumpBuffer > 0) jumpBuffer -= dt;
 
-    // Heat drains gradually, faster over time
-    const drain = 3.2 + Math.min(3.5, elapsed * 0.05);
+    // Smoothly approach pyrometer setpoint
+    kilnTemp += (targetKilnTemp - kilnTemp) * Math.min(1, dt * 4);
+    const roundedTemp = Math.round(kilnTemp);
+    kilnTempEl.textContent = `${roundedTemp}°C`;
+    if (kilnTemp < 650) kilnTempEl.style.color = "#7fd8ff";
+    else if (kilnTemp <= 900) kilnTempEl.style.color = "#ffd166";
+    else kilnTempEl.style.color = "#ff6b4a";
+
+    // Heat drains gradually, faster over time (optimal kiln slows drain)
+    const kilnFactor = kilnTemp >= 650 && kilnTemp <= 900 ? 0.65 : kilnTemp < 650 ? 1.25 : 1.15;
+    const drain = (3.2 + Math.min(3.5, elapsed * 0.05)) * kilnFactor;
     heat = Math.max(0, heat - drain * dt);
     if (heat <= 0) {
       endGame("Your core heat reached zero");
@@ -562,6 +588,7 @@
     }
 
     drawFrostValves();
+    drawKiln();
 
     // Hanging vault lanterns
     const lanterns = [160, 480, 800];
@@ -695,6 +722,84 @@
       ctx.arc(v.x + Math.sin(t + v.phase) * 6, v.y - v.r - puff * 28, 5 + puff * 9, 0, Math.PI * 2);
       ctx.fill();
     }
+  }
+
+  function drawKiln() {
+    const cx = W / 2;
+    const cy = FLOOR_Y - 46;
+    const norm = (kilnTemp - 400) / 800; // 0 (cold) -> 1 (hot)
+    const color =
+      kilnTemp < 650 ? "#5cc8ff" : kilnTemp <= 900 ? "#ffb703" : "#ff5a36";
+    const glowColor =
+      kilnTemp < 650
+        ? "rgba(92, 200, 255, 0.35)"
+        : kilnTemp <= 900
+          ? "rgba(255, 183, 3, 0.45)"
+          : "rgba(255, 90, 54, 0.55)";
+
+    // Kiln ambient heat glow
+    const pulse = 1 + Math.sin(performance.now() * 0.006) * 0.08;
+    const g = ctx.createRadialGradient(cx, cy, 10, cx, cy, 85 * pulse);
+    g.addColorStop(0, glowColor);
+    g.addColorStop(1, "rgba(0, 0, 0, 0)");
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(cx, cy, 85 * pulse, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Stone kiln chamber arch
+    ctx.fillStyle = "#162d42";
+    ctx.beginPath();
+    ctx.moveTo(cx - 48, FLOOR_Y);
+    ctx.lineTo(cx - 48, cy);
+    ctx.arc(cx, cy, 48, Math.PI, 0, false);
+    ctx.lineTo(cx + 48, FLOOR_Y);
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = "rgba(175, 224, 248, 0.28)";
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    // Glowing kiln doorway
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.moveTo(cx - 26, FLOOR_Y);
+    ctx.lineTo(cx - 26, cy + 4);
+    ctx.arc(cx, cy + 4, 26, Math.PI, 0, false);
+    ctx.lineTo(cx + 26, FLOOR_Y);
+    ctx.closePath();
+    ctx.fill();
+
+    // Inner bright core
+    ctx.fillStyle = "rgba(255, 250, 225, 0.65)";
+    ctx.beginPath();
+    ctx.arc(cx, cy + 18, 12 + norm * 6, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Analog pyrometer dial mounted above kiln arch
+    const dx = cx;
+    const dy = cy - 62;
+    ctx.fillStyle = "#0e2234";
+    ctx.beginPath();
+    ctx.arc(dx, dy, 16, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = "rgba(180, 232, 255, 0.55)";
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    // Needle angle (-135deg to +135deg)
+    const needleAngle = -Math.PI * 0.75 + norm * Math.PI * 1.5 - Math.PI / 2;
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.moveTo(dx, dy);
+    ctx.lineTo(dx + Math.cos(needleAngle) * 11, dy + Math.sin(needleAngle) * 11);
+    ctx.stroke();
+
+    ctx.fillStyle = "#eaf8ff";
+    ctx.beginPath();
+    ctx.arc(dx, dy, 2.5, 0, Math.PI * 2);
+    ctx.fill();
   }
 
   function drawPlatforms() {
