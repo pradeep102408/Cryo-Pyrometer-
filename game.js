@@ -91,6 +91,16 @@
     });
   }
 
+  // Colorful frost valves mounted on cryo pipes
+  const frostValves = [
+    { x: 16, y: 245, r: 22, color: "#ff5c8a", glow: "rgba(255, 92, 138, 0.45)", speed: 0.9, phase: 0.2 },
+    { x: 316, y: 180, r: 24, color: "#2de2e6", glow: "rgba(45, 226, 230, 0.45)", speed: -1.1, phase: 1.4 },
+    { x: 316, y: 382, r: 19, color: "#ffbe0b", glow: "rgba(255, 190, 11, 0.45)", speed: 1.3, phase: 2.1 },
+    { x: 644, y: 180, r: 24, color: "#9b5de5", glow: "rgba(155, 93, 229, 0.45)", speed: 1.0, phase: 0.8 },
+    { x: 644, y: 382, r: 19, color: "#00f5a0", glow: "rgba(0, 245, 160, 0.45)", speed: -1.2, phase: 3.0 },
+    { x: 944, y: 245, r: 22, color: "#ff7f50", glow: "rgba(255, 127, 80, 0.45)", speed: -0.95, phase: 1.9 },
+  ];
+
   // Player
   const player = {
     x: W / 2 - 17,
@@ -486,6 +496,8 @@
       ctx.fillRect(px + 2, 0, 3, FLOOR_Y);
     }
 
+    drawFrostValves();
+
     // Hanging vault lanterns
     const lanterns = [160, 480, 800];
     for (const lx of lanterns) {
@@ -528,6 +540,81 @@
       ctx.fillStyle = `rgba(226, 247, 255, ${f.a})`;
       ctx.beginPath();
       ctx.arc(f.x, f.y, f.r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  function drawFrostValves() {
+    const t = performance.now() * 0.001;
+    for (const v of frostValves) {
+      const angle = t * v.speed + v.phase;
+
+      // Subtle glowing halo behind each valve
+      const g = ctx.createRadialGradient(v.x, v.y, 4, v.x, v.y, v.r * 1.9);
+      g.addColorStop(0, v.glow);
+      g.addColorStop(1, "rgba(0, 0, 0, 0)");
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(v.x, v.y, v.r * 1.9, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Frosted mounting plate
+      ctx.fillStyle = "#163852";
+      ctx.beginPath();
+      ctx.arc(v.x, v.y, v.r * 0.62, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = "rgba(195, 240, 255, 0.4)";
+      ctx.lineWidth = 2;
+      ctx.stroke();
+
+      // Rotating colorful valve wheel
+      ctx.save();
+      ctx.translate(v.x, v.y);
+      ctx.rotate(angle);
+
+      // 4 spokes
+      ctx.strokeStyle = v.color;
+      ctx.lineWidth = 5;
+      ctx.lineCap = "round";
+      for (let i = 0; i < 4; i++) {
+        const a = (i * Math.PI) / 2;
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.lineTo(Math.cos(a) * v.r, Math.sin(a) * v.r);
+        ctx.stroke();
+      }
+
+      // Outer rim
+      ctx.strokeStyle = v.color;
+      ctx.lineWidth = 6;
+      ctx.beginPath();
+      ctx.arc(0, 0, v.r, 0, Math.PI * 2);
+      ctx.stroke();
+
+      // Glossy frost highlight on rim
+      ctx.strokeStyle = "rgba(255, 255, 255, 0.5)";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(0, 0, v.r - 1.5, -Math.PI * 0.85, -Math.PI * 0.25);
+      ctx.stroke();
+
+      // Center bolt cap
+      ctx.fillStyle = "#eaf9ff";
+      ctx.beginPath();
+      ctx.arc(0, 0, 5.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = v.color;
+      ctx.beginPath();
+      ctx.arc(0, 0, 2.5, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.restore();
+
+      // Gentle pulsing frost mist puff
+      const puff = (t * 0.65 + v.phase) % 1;
+      ctx.fillStyle = `rgba(218, 246, 255, ${(1 - puff) * 0.24})`;
+      ctx.beginPath();
+      ctx.arc(v.x + Math.sin(t + v.phase) * 6, v.y - v.r - puff * 28, 5 + puff * 9, 0, Math.PI * 2);
       ctx.fill();
     }
   }
