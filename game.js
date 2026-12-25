@@ -31,13 +31,23 @@
 
   window.addEventListener("keydown", (e) => {
     const code = e.code;
-    if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Space"].includes(code)) {
+    const key = e.key;
+    if (
+      ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Space"].includes(code) ||
+      ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", " "].includes(key)
+    ) {
       e.preventDefault();
     }
-    if (!keys.has(code) && (code === "Space" || code === "ArrowUp" || code === "KeyW")) {
+
+    if (mode === "title" && (code === "ArrowLeft" || code === "ArrowRight" || key === "ArrowLeft" || key === "ArrowRight")) {
+      startGame();
+    }
+
+    if (!keys.has(code) && (code === "Space" || code === "ArrowUp" || code === "KeyW" || key === "ArrowUp" || key === " ")) {
       jumpBuffer = 0.14;
     }
     keys.add(code);
+    if (key.startsWith("Arrow")) keys.add(key);
 
     if (code === "KeyR" && mode === "gameover") {
       startGame();
@@ -46,6 +56,7 @@
 
   window.addEventListener("keyup", (e) => {
     keys.delete(e.code);
+    if (e.key.startsWith("Arrow")) keys.delete(e.key);
   });
 
   startBtn.addEventListener("click", startGame);
