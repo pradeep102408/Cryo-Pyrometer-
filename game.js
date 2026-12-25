@@ -192,8 +192,13 @@
   let cores = [];
   let shards = [];
   let particles = [];
+  let popups = [];
   let coreSpawnTimer = 0;
   let shardSpawnTimer = 0;
+
+  function addPopup(x, y, text, color = "#fff1b8") {
+    popups.push({ x, y, text, color, life: 0.9, maxLife: 0.9 });
+  }
 
   function loadLevel(lvl) {
     currentLevel = lvl;
@@ -266,6 +271,7 @@
     cores = [];
     shards = [];
     particles = [];
+    popups = [];
     coreSpawnTimer = 0.2;
     shardSpawnTimer = 1.1;
 
@@ -508,6 +514,7 @@
         score += 10;
         heat = Math.min(100, heat + 18);
         scoreEl.textContent = String(score);
+        addPopup(c.x, c.y - 12, "+10", "#ffd166");
         emitBurst(c.x, c.y, "#ffcb57", 16, 190);
         cores.splice(i, 1);
       }
@@ -530,6 +537,7 @@
           score += 25;
           heat = Math.min(100, heat + 15);
           scoreEl.textContent = String(score);
+          addPopup(v.x, v.y - 26, "+25", v.color);
           emitBurst(v.x, v.y, v.color, 20, 210);
         } else if (v.shake <= 0.05) {
           v.shake = 0.45;
@@ -757,6 +765,14 @@
       pt.vy += 320 * dt;
       pt.life -= dt;
       if (pt.life <= 0) particles.splice(i, 1);
+    }
+
+    // Update floating score popups
+    for (let i = popups.length - 1; i >= 0; i--) {
+      const pp = popups[i];
+      pp.y -= 42 * dt;
+      pp.life -= dt;
+      if (pp.life <= 0) popups.splice(i, 1);
     }
 
     // Update HUD
@@ -1434,7 +1450,23 @@
     drawShards();
     drawPlayer();
     drawParticles();
+    drawPopups();
 
+    ctx.restore();
+  }
+
+  function drawPopups() {
+    ctx.save();
+    ctx.font = "800 18px 'Segoe UI', system-ui, sans-serif";
+    ctx.textAlign = "center";
+    for (const pp of popups) {
+      const alpha = Math.max(0, pp.life / pp.maxLife);
+      ctx.globalAlpha = alpha;
+      ctx.fillStyle = "#06111d";
+      ctx.fillText(pp.text, pp.x + 1, pp.y + 1);
+      ctx.fillStyle = pp.color;
+      ctx.fillText(pp.text, pp.x, pp.y);
+    }
     ctx.restore();
   }
 
