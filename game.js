@@ -177,6 +177,7 @@
   function cyclePlayerColor() {
     player.colorIndex = (player.colorIndex + 1) % frostValves.length;
     const active = frostValves[player.colorIndex];
+    sfx.switchColor();
     emitBurst(player.x + player.w / 2, player.y + player.h / 2, active.color, 8, 95);
   }
 
@@ -184,6 +185,7 @@
     if (index >= 0 && index < frostValves.length) {
       player.colorIndex = index;
       const active = frostValves[player.colorIndex];
+      sfx.switchColor();
       emitBurst(player.x + player.w / 2, player.y + player.h / 2, active.color, 8, 95);
     }
   }
@@ -195,6 +197,50 @@
   let popups = [];
   let coreSpawnTimer = 0;
   let shardSpawnTimer = 0;
+
+  // Simple Web Audio API synthesizer for sound effects
+  let audioCtx = null;
+  function ensureAudio() {
+    if (!audioCtx) {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (AC) audioCtx = new AC();
+    }
+    if (audioCtx && audioCtx.state === "suspended") audioCtx.resume();
+  }
+
+  function playTone(freq, endFreq, dur, type = "sine", vol = 0.09, delay = 0) {
+    ensureAudio();
+    if (!audioCtx) return;
+    const now = audioCtx.currentTime + delay;
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, now);
+    if (endFreq !== freq) osc.frequency.exponentialRampToValueAtTime(Math.max(40, endFreq), now + dur);
+    gain.gain.setValueAtTime(vol, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + dur);
+    osc.connect(gain);
+    gain.connect(audioCtx.destination);
+    osc.start(now);
+    osc.stop(now + dur + 0.02);
+  }
+
+  const sfx = {
+    jump: () => playTone(220, 440, 0.12, "triangle", 0.08),
+    switchColor: () => playTone(520, 620, 0.06, "sine", 0.06),
+    collect: () => playTone(660, 990, 0.14, "sine", 0.08),
+    valveOpen: () => {
+      playTone(440, 660, 0.12, "triangle", 0.09);
+      playTone(660, 880, 0.16, "sine", 0.08, 0.08);
+    },
+    hurt: () => playTone(160, 75, 0.18, "sawtooth", 0.07),
+    levelClear: () => {
+      playTone(523.25, 523.25, 0.14, "triangle", 0.09, 0);
+      playTone(659.25, 659.25, 0.14, "triangle", 0.09, 0.12);
+      playTone(783.99, 783.99, 0.14, "triangle", 0.09, 0.24);
+      playTone(1046.5, 1046.5, 0.35, "sine", 0.1, 0.36);
+    },
+  };
 
   function addPopup(x, y, text, color = "#fff1b8") {
     popups.push({ x, y, text, color, life: 0.9, maxLife: 0.9 });
@@ -436,6 +482,7 @@
       jumpBuffer = 0;
       player.squashX = 0.8;
       player.squashY = 1.24;
+      sfx.jump();
       emitBurst(player.x + player.w / 2, player.y + player.h, "#bde8ff", 6, 90);
     }
 
@@ -514,6 +561,7 @@
         score += 10;
         heat = Math.min(100, heat + 18);
         scoreEl.textContent = String(score);
+        sfx.collect();
         addPopup(c.x, c.y - 12, "+10", "#ffd166");
         emitBurst(c.x, c.y, "#ffcb57", 16, 190);
         cores.splice(i, 1);
@@ -537,6 +585,7 @@
           score += 25;
           heat = Math.min(100, heat + 15);
           scoreEl.textContent = String(score);
+          sfx.valveOpen();
           addPopup(v.x, v.y - 26, "+25", v.color);
           emitBurst(v.x, v.y, v.color, 20, 210);
         } else if (v.shake <= 0.05) {
@@ -554,6 +603,7 @@
         bestEl.textContent = best;
       }
       emitBurst(W / 2, H / 2 - 40, "#fff1b8", 28, 250);
+      sfx.levelClear();
       if (currentLevel === 1) {
         mode = "levelclear";
         overlayTitleEl.textContent = "LEVEL 1 CLEAR!";
@@ -614,6 +664,7 @@
         player.hurtTimer = 0.7;
         player.vy = -340;
         shake = 8;
+        sfx.hurt();
         emitBurst(c.x + c.w / 2, FLOOR_Y, "#6ce5ff", 14, 175);
         if (heat <= 0) {
           endGame("Fell into a moving ice crack");
@@ -666,6 +717,7 @@
           player.vy = -380;
           player.vx = player.x + player.w / 2 < ob.x + ob.w / 2 ? -220 : 220;
           shake = 9;
+          sfx.hurt();
           emitBurst(ob.x + ob.w / 2, ob.y - ob.h * 0.5, "#8ce9ff", 16, 190);
           if (heat <= 0) {
             endGame("Hit an ice spike obstacle");
@@ -748,6 +800,7 @@
         heat = Math.max(0, heat - 22);
         player.hurtTimer = 0.7;
         shake = 9;
+        sfx.hurt();
         emitBurst(s.x, s.y + s.h * 0.6, "#7fd8ff", 18, 220);
         shards.splice(i, 1);
         if (heat <= 0) {
