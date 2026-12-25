@@ -46,6 +46,14 @@
     if (!keys.has(code) && (code === "Space" || code === "ArrowUp" || code === "KeyW" || key === "ArrowUp" || key === " ")) {
       jumpBuffer = 0.14;
     }
+    if (!keys.has(code) && (code === "KeyC" || code === "ShiftLeft" || code === "ShiftRight")) {
+      cyclePlayerColor();
+    }
+
+    if (code >= "Digit1" && code <= "Digit6") {
+      setPlayerColor(Number(code.replace("Digit", "")) - 1);
+    }
+
     keys.add(code);
     if (key.startsWith("Arrow")) keys.add(key);
 
@@ -93,12 +101,12 @@
 
   // Colorful frost valves mounted on cryo pipes
   const frostValves = [
-    { x: 16, y: 245, r: 22, color: "#ff5c8a", glow: "rgba(255, 92, 138, 0.45)", speed: 0.9, phase: 0.2 },
-    { x: 316, y: 180, r: 24, color: "#2de2e6", glow: "rgba(45, 226, 230, 0.45)", speed: -1.1, phase: 1.4 },
-    { x: 316, y: 382, r: 19, color: "#ffbe0b", glow: "rgba(255, 190, 11, 0.45)", speed: 1.3, phase: 2.1 },
-    { x: 644, y: 180, r: 24, color: "#9b5de5", glow: "rgba(155, 93, 229, 0.45)", speed: 1.0, phase: 0.8 },
-    { x: 644, y: 382, r: 19, color: "#00f5a0", glow: "rgba(0, 245, 160, 0.45)", speed: -1.2, phase: 3.0 },
-    { x: 944, y: 245, r: 22, color: "#ff7f50", glow: "rgba(255, 127, 80, 0.45)", speed: -0.95, phase: 1.9 },
+    { x: 52, y: 422, r: 22, color: "#ff5c8a", glow: "rgba(255, 92, 138, 0.45)", speed: 0.9, phase: 0.2, open: false, openAnim: 0, shake: 0 },
+    { x: 192, y: 318, r: 22, color: "#2de2e6", glow: "rgba(45, 226, 230, 0.45)", speed: -1.1, phase: 1.4, open: false, openAnim: 0, shake: 0 },
+    { x: 236, y: 162, r: 19, color: "#ffbe0b", glow: "rgba(255, 190, 11, 0.45)", speed: 1.3, phase: 2.1, open: false, openAnim: 0, shake: 0 },
+    { x: 724, y: 162, r: 19, color: "#9b5de5", glow: "rgba(155, 93, 229, 0.45)", speed: 1.0, phase: 0.8, open: false, openAnim: 0, shake: 0 },
+    { x: 768, y: 318, r: 22, color: "#00f5a0", glow: "rgba(0, 245, 160, 0.45)", speed: -1.2, phase: 3.0, open: false, openAnim: 0, shake: 0 },
+    { x: 908, y: 422, r: 22, color: "#ff7f50", glow: "rgba(255, 127, 80, 0.45)", speed: -0.95, phase: 1.9, open: false, openAnim: 0, shake: 0 },
   ];
 
   // Player
@@ -116,8 +124,23 @@
     squashX: 1,
     squashY: 1,
     hurtTimer: 0,
+    colorIndex: 0,
     scarf: Array.from({ length: 6 }, () => ({ x: W / 2, y: FLOOR_Y - 30 })),
   };
+
+  function cyclePlayerColor() {
+    player.colorIndex = (player.colorIndex + 1) % frostValves.length;
+    const active = frostValves[player.colorIndex];
+    emitBurst(player.x + player.w / 2, player.y + player.h / 2, active.color, 8, 95);
+  }
+
+  function setPlayerColor(index) {
+    if (index >= 0 && index < frostValves.length) {
+      player.colorIndex = index;
+      const active = frostValves[player.colorIndex];
+      emitBurst(player.x + player.w / 2, player.y + player.h / 2, active.color, 8, 95);
+    }
+  }
 
   // Entities
   let cores = [];
@@ -151,6 +174,13 @@
     particles = [];
     coreSpawnTimer = 0.2;
     shardSpawnTimer = 1.1;
+
+    frostValves.forEach((v) => {
+      v.open = false;
+      v.openAnim = 0;
+      v.shake = 0;
+    });
+    player.colorIndex = 0;
 
     spawnCore();
     spawnCore();
@@ -362,6 +392,41 @@
       }
     }
 
+    // Update frost valves (match player color to open)
+    const activeColor = frostValves[player.colorIndex].color;
+    let allOpen = true;
+    for (const v of frostValves) {
+      if (v.shake > 0) v.shake = Math.max(0, v.shake - dt * 6);
+      if (v.open) {
+        v.openAnim = Math.min(1, v.openAnim + dt * 3);
+        continue;
+      }
+      allOpen = false;
+      const dist = Math.hypot(px - v.x, py - v.y);
+      if (dist < v.r + 30) {
+        if (activeColor === v.color) {
+          v.open = true;
+          score += 25;
+          heat = Math.min(100, heat + 15);
+          scoreEl.textContent = String(score);
+          emitBurst(v.x, v.y, v.color, 20, 210);
+        } else if (v.shake <= 0.05) {
+          v.shake = 0.45;
+        }
+      }
+    }
+    if (allOpen) {
+      score += 50;
+      heat = 100;
+      scoreEl.textContent = String(score);
+      emitBurst(W / 2, H / 2 - 40, "#fff1b8", 28, 250);
+      frostValves.forEach((v) => {
+        v.open = false;
+        v.openAnim = 0;
+        v.shake = 0;
+      });
+    }
+
     // Update falling icicle shards
     for (let i = shards.length - 1; i >= 0; i--) {
       const s = shards[i];
@@ -547,29 +612,42 @@
   function drawFrostValves() {
     const t = performance.now() * 0.001;
     for (const v of frostValves) {
-      const angle = t * v.speed + v.phase;
+      const spinSpeed = v.open ? v.speed * 4.5 : v.speed;
+      const angle = t * spinSpeed + v.phase;
+      const jitterX = v.shake > 0 ? Math.sin(t * 60) * 4 * v.shake : 0;
+      const vx = v.x + jitterX;
 
       // Subtle glowing halo behind each valve
-      const g = ctx.createRadialGradient(v.x, v.y, 4, v.x, v.y, v.r * 1.9);
+      const haloR = v.open ? v.r * 2.5 : v.r * 1.9;
+      const g = ctx.createRadialGradient(vx, v.y, 4, vx, v.y, haloR);
       g.addColorStop(0, v.glow);
       g.addColorStop(1, "rgba(0, 0, 0, 0)");
       ctx.fillStyle = g;
       ctx.beginPath();
-      ctx.arc(v.x, v.y, v.r * 1.9, 0, Math.PI * 2);
+      ctx.arc(vx, v.y, haloR, 0, Math.PI * 2);
       ctx.fill();
+
+      // Open indicator ring
+      if (v.open) {
+        ctx.strokeStyle = v.color;
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.arc(vx, v.y, v.r + 7 + Math.sin(t * 6) * 2, 0, Math.PI * 2);
+        ctx.stroke();
+      }
 
       // Frosted mounting plate
       ctx.fillStyle = "#163852";
       ctx.beginPath();
-      ctx.arc(v.x, v.y, v.r * 0.62, 0, Math.PI * 2);
+      ctx.arc(vx, v.y, v.r * 0.62, 0, Math.PI * 2);
       ctx.fill();
-      ctx.strokeStyle = "rgba(195, 240, 255, 0.4)";
+      ctx.strokeStyle = v.open ? v.color : "rgba(195, 240, 255, 0.4)";
       ctx.lineWidth = 2;
       ctx.stroke();
 
       // Rotating colorful valve wheel
       ctx.save();
-      ctx.translate(v.x, v.y);
+      ctx.translate(vx, v.y);
       ctx.rotate(angle);
 
       // 4 spokes
@@ -728,8 +806,10 @@
     const blink = player.hurtTimer > 0 && Math.floor(player.hurtTimer * 18) % 2 === 0;
     if (blink) return;
 
-    // Flowing scarf behind player
-    ctx.strokeStyle = "#ff6b35";
+    const activeColor = frostValves[player.colorIndex].color;
+
+    // Flowing scarf behind player (matches active valve color)
+    ctx.strokeStyle = activeColor;
     ctx.lineWidth = 7;
     ctx.lineCap = "round";
     ctx.lineJoin = "round";
@@ -769,9 +849,9 @@
     ctx.roundRect(-13, -48, 26, 20, 10);
     ctx.fill();
 
-    // Glowing visor facing movement direction
+    // Glowing visor facing movement direction (matches active valve color)
     const vx = player.facing === 1 ? -1 : -11;
-    ctx.fillStyle = "#3ad1ff";
+    ctx.fillStyle = activeColor;
     ctx.beginPath();
     ctx.roundRect(vx, -43, 12, 9, 4);
     ctx.fill();
