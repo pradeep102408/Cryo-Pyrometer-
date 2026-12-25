@@ -337,6 +337,7 @@
 
     scoreEl.textContent = "0";
     heatFillEl.style.width = "100%";
+    overlayEl.classList.remove("victory");
     overlayEl.classList.add("hidden");
   }
 
@@ -606,14 +607,19 @@
       sfx.levelClear();
       if (currentLevel === 1) {
         mode = "levelclear";
+        overlayEl.classList.remove("victory");
         overlayTitleEl.textContent = "LEVEL 1 CLEAR!";
         overlaySubEl.textContent = `Ready for Level 2: Harder 5-valve puzzle & faster ice cracks`;
         startBtn.textContent = "NEXT LEVEL";
       } else {
         mode = "gameover";
-        overlayTitleEl.textContent = "LEVEL 2 CLEAR!";
-        overlaySubEl.textContent = `You conquered the Frost Vault! Final Score: ${score}`;
+        overlayEl.classList.add("victory");
+        overlayTitleEl.textContent = "VICTORY!";
+        overlaySubEl.textContent = `Both levels complete! Final Score: ${score}  •  Best: ${best}`;
         startBtn.textContent = "PLAY AGAIN";
+        emitBurst(W * 0.25, H * 0.35, "#ff5c8a", 22, 260);
+        emitBurst(W * 0.5, H * 0.28, "#ffd166", 26, 280);
+        emitBurst(W * 0.75, H * 0.35, "#2de2e6", 22, 260);
       }
       overlayEl.classList.remove("hidden");
       return;
