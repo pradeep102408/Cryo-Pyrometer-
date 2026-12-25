@@ -14,6 +14,7 @@
   const overlayEl = document.getElementById("overlay");
   const overlayTitleEl = document.getElementById("overlay-title");
   const overlaySubEl = document.getElementById("overlay-sub");
+  const howToPlayEl = document.getElementById("how-to-play");
   const startBtn = document.getElementById("start-btn");
 
   const W = canvas.width;
@@ -34,8 +35,32 @@
   let kilnTemp = 750;
   let targetKilnTemp = 750;
 
+  function updateKilnHud() {
+    const roundedTemp = Math.round(kilnTemp);
+    kilnTempEl.textContent = `${roundedTemp}°C`;
+    const kilnPct = Math.max(0, Math.min(100, ((kilnTemp - 400) / 800) * 100));
+    kilnFillEl.style.width = `${kilnPct}%`;
+    if (kilnTemp < 650) {
+      kilnTempEl.style.color = "#7fd8ff";
+      kilnFillEl.style.background = "linear-gradient(90deg, #3da9fc, #7fd8ff)";
+      kilnFillEl.style.boxShadow = "0 0 10px rgba(92, 200, 255, 0.65)";
+    } else if (kilnTemp <= 900) {
+      kilnTempEl.style.color = "#ffd166";
+      kilnFillEl.style.background = "linear-gradient(90deg, #ff9f1c, #ffd166)";
+      kilnFillEl.style.boxShadow = "0 0 10px rgba(255, 183, 3, 0.65)";
+    } else {
+      kilnTempEl.style.color = "#ff6b4a";
+      kilnFillEl.style.background = "linear-gradient(90deg, #ff5a36, #ff8566)";
+      kilnFillEl.style.boxShadow = "0 0 10px rgba(255, 90, 54, 0.7)";
+    }
+  }
+
   function adjustKilnTemp(delta) {
     targetKilnTemp = Math.max(400, Math.min(1200, targetKilnTemp + delta));
+    if (mode !== "playing") {
+      kilnTemp = targetKilnTemp;
+      updateKilnHud();
+    }
   }
 
   tempDownBtn.addEventListener("click", () => adjustKilnTemp(-50));
@@ -299,6 +324,9 @@
     mode = "playing";
     if (lvl === 1) score = 0;
     heat = 100;
+    kilnTemp = 750;
+    targetKilnTemp = 750;
+    updateKilnHud();
     elapsed = 0;
     shake = 0;
 
@@ -352,6 +380,7 @@
       bestEl.textContent = best;
     }
     overlayEl.classList.remove("victory");
+    if (howToPlayEl) howToPlayEl.style.display = "none";
     overlayTitleEl.textContent = "GAME OVER";
     overlaySubEl.textContent = `${reason} — Score: ${score}  •  Best: ${best}`;
     startBtn.textContent = "PLAY AGAIN";
@@ -430,23 +459,7 @@
 
     // Smoothly approach pyrometer setpoint
     kilnTemp += (targetKilnTemp - kilnTemp) * Math.min(1, dt * 4);
-    const roundedTemp = Math.round(kilnTemp);
-    kilnTempEl.textContent = `${roundedTemp}°C`;
-    const kilnPct = Math.max(0, Math.min(100, ((kilnTemp - 400) / 800) * 100));
-    kilnFillEl.style.width = `${kilnPct}%`;
-    if (kilnTemp < 650) {
-      kilnTempEl.style.color = "#7fd8ff";
-      kilnFillEl.style.background = "linear-gradient(90deg, #3da9fc, #7fd8ff)";
-      kilnFillEl.style.boxShadow = "0 0 10px rgba(92, 200, 255, 0.65)";
-    } else if (kilnTemp <= 900) {
-      kilnTempEl.style.color = "#ffd166";
-      kilnFillEl.style.background = "linear-gradient(90deg, #ff9f1c, #ffd166)";
-      kilnFillEl.style.boxShadow = "0 0 10px rgba(255, 183, 3, 0.65)";
-    } else {
-      kilnTempEl.style.color = "#ff6b4a";
-      kilnFillEl.style.background = "linear-gradient(90deg, #ff5a36, #ff8566)";
-      kilnFillEl.style.boxShadow = "0 0 10px rgba(255, 90, 54, 0.7)";
-    }
+    updateKilnHud();
 
     // Heat drains gradually, faster over time (optimal kiln slows drain)
     const kilnFactor = kilnTemp >= 650 && kilnTemp <= 900 ? 0.65 : kilnTemp < 650 ? 1.25 : 1.15;
@@ -612,12 +625,14 @@
       if (currentLevel === 1) {
         mode = "levelclear";
         overlayEl.classList.remove("victory");
+        if (howToPlayEl) howToPlayEl.style.display = "none";
         overlayTitleEl.textContent = "LEVEL 1 CLEAR!";
         overlaySubEl.textContent = `Ready for Level 2: Harder 5-valve puzzle & faster ice cracks`;
         startBtn.textContent = "NEXT LEVEL";
       } else {
         mode = "gameover";
         overlayEl.classList.add("victory");
+        if (howToPlayEl) howToPlayEl.style.display = "none";
         overlayTitleEl.textContent = "VICTORY!";
         overlaySubEl.textContent = `Both levels complete! Final Score: ${score}  •  Best: ${best}`;
         startBtn.textContent = "PLAY AGAIN";
