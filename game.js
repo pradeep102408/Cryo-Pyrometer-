@@ -127,6 +127,12 @@
     { x: 908, y: 422, r: 22, color: "#ff7f50", glow: "rgba(255, 127, 80, 0.45)", speed: -0.95, phase: 1.9, open: false, openAnim: 0, shake: 0 },
   ];
 
+  // Fragile cores that must be protected from overheating
+  const fragileCores = [
+    { x: 132, y: 342, r: 16, stability: 100, phase: 0, shielded: false },
+    { x: 828, y: 342, r: 16, stability: 100, phase: Math.PI, shielded: false },
+  ];
+
   // Player
   const player = {
     x: W / 2 - 17,
@@ -197,6 +203,10 @@
       v.open = false;
       v.openAnim = 0;
       v.shake = 0;
+    });
+    fragileCores.forEach((fc) => {
+      fc.stability = 100;
+      fc.shielded = false;
     });
     player.colorIndex = 0;
 
@@ -464,6 +474,27 @@
         v.openAnim = 0;
         v.shake = 0;
       });
+    }
+
+    // Update fragile cores (overheat if kiln > 900°C; player proximity cools & shields them)
+    for (const fc of fragileCores) {
+      fc.phase += dt * 3.5;
+      const dist = Math.hypot(px - fc.x, py - fc.y);
+      fc.shielded = dist < fc.r + 38;
+
+      if (kilnTemp > 900 && !fc.shielded) {
+        const overheatRate = 10 + ((kilnTemp - 900) / 300) * 18;
+        fc.stability = Math.max(0, fc.stability - overheatRate * dt);
+        if (fc.stability <= 0) {
+          emitBurst(fc.x, fc.y, "#ff5a36", 26, 240);
+          shake = 12;
+          endGame("A fragile core overheated");
+          return;
+        }
+      } else {
+        const recoverRate = fc.shielded ? 22 : 8;
+        fc.stability = Math.min(100, fc.stability + recoverRate * dt);
+      }
     }
 
     // Update falling icicle shards
@@ -848,6 +879,65 @@
     }
   }
 
+  function drawFragileCores() {
+    for (const fc of fragileCores) {
+      const ratio = fc.stability / 100;
+      const danger = ratio < 0.45;
+      const pulse = 1 + Math.sin(fc.phase * (danger ? 3.5 : 1.2)) * (danger ? 0.14 : 0.06);
+      const color = ratio > 0.6 ? "#6ce5ff" : ratio > 0.3 ? "#ffd166" : "#ff4d4f";
+
+      // Ambient glow
+      const g = ctx.createRadialGradient(fc.x, fc.y, 2, fc.x, fc.y, 34 * pulse);
+      g.addColorStop(0, fc.shielded ? "rgba(120, 232, 255, 0.55)" : `${color}66`);
+      g.addColorStop(1, "rgba(0, 0, 0, 0)");
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(fc.x, fc.y, 34 * pulse, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Player frost shield ring when protecting core
+      if (fc.shielded) {
+        ctx.strokeStyle = "rgba(148, 238, 255, 0.85)";
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.arc(fc.x, fc.y, fc.r + 12, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+
+      // Glass containment orb
+      ctx.fillStyle = "rgba(16, 42, 66, 0.72)";
+      ctx.beginPath();
+      ctx.arc(fc.x, fc.y, fc.r, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 2;
+      ctx.stroke();
+
+      // Inner crystal core
+      ctx.save();
+      ctx.translate(fc.x, fc.y);
+      ctx.scale(pulse, pulse);
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      ctx.moveTo(0, -8);
+      ctx.lineTo(7, 0);
+      ctx.lineTo(0, 8);
+      ctx.lineTo(-7, 0);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+
+      // Tiny stability bar above fragile core
+      const bw = 34;
+      const bx = fc.x - bw / 2;
+      const by = fc.y - fc.r - 12;
+      ctx.fillStyle = "rgba(6, 17, 29, 0.85)";
+      ctx.fillRect(bx, by, bw, 5);
+      ctx.fillStyle = color;
+      ctx.fillRect(bx, by, bw * ratio, 5);
+    }
+  }
+
   function drawCores() {
     for (const c of cores) {
       const pulse = 1 + Math.sin(c.phase * 1.5) * 0.12;
@@ -1002,6 +1092,7 @@
 
     drawVaultBackground();
     drawPlatforms();
+    drawFragileCores();
     drawCores();
     drawShards();
     drawPlayer();
