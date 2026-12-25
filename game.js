@@ -127,6 +127,14 @@
     { x: 908, y: 422, r: 22, color: "#ff7f50", glow: "rgba(255, 127, 80, 0.45)", speed: -0.95, phase: 1.9, open: false, openAnim: 0, shake: 0 },
   ];
 
+  // Angled bumper walls that bounce falling icicle projectiles
+  const bumpers = [
+    { x1: 230, y1: 120, x2: 330, y2: 175, hit: 0 },
+    { x1: 730, y1: 120, x2: 630, y2: 175, hit: 0 },
+    { x1: 390, y1: 245, x2: 470, y2: 205, hit: 0 },
+    { x1: 570, y1: 245, x2: 490, y2: 205, hit: 0 },
+  ];
+
   // Fragile cores that must be protected from overheating
   const fragileCores = [
     { x: 132, y: 342, r: 16, stability: 100, phase: 0, shielded: false },
@@ -252,8 +260,10 @@
       y: -36,
       w: 16,
       h: 34,
+      vx: 0,
       vy: speed,
       warning: 0.45,
+      bounces: 0,
     });
   }
 
@@ -497,6 +507,11 @@
       }
     }
 
+    // Decay bumper flash timers
+    for (const b of bumpers) {
+      if (b.hit > 0) b.hit = Math.max(0, b.hit - dt * 4);
+    }
+
     // Update falling icicle shards
     for (let i = shards.length - 1; i >= 0; i--) {
       const s = shards[i];
@@ -504,7 +519,49 @@
         s.warning -= dt;
         continue;
       }
+      s.x += s.vx * dt;
       s.y += s.vy * dt;
+
+      // Bounce off side vault walls
+      if (s.x < 24) {
+        s.x = 24;
+        s.vx = Math.abs(s.vx);
+      } else if (s.x > W - 24) {
+        s.x = W - 24;
+        s.vx = -Math.abs(s.vx);
+      }
+
+      // Bounce off angled bumper walls
+      for (const b of bumpers) {
+        const abx = b.x2 - b.x1;
+        const aby = b.y2 - b.y1;
+        const abLenSq = abx * abx + aby * aby;
+        const t = Math.max(0, Math.min(1, ((s.x - b.x1) * abx + (s.y + s.h * 0.5 - b.y1) * aby) / abLenSq));
+        const cx = b.x1 + abx * t;
+        const cy = b.y1 + aby * t;
+        const dx = s.x - cx;
+        const dy = s.y + s.h * 0.5 - cy;
+        const dist = Math.hypot(dx, dy);
+        if (dist < 16) {
+          const len = Math.hypot(abx, aby);
+          let nx = -aby / len;
+          let ny = abx / len;
+          if (s.vx * nx + s.vy * ny > 0) {
+            nx = -nx;
+            ny = -ny;
+          }
+          const dot = s.vx * nx + s.vy * ny;
+          s.vx = (s.vx - 2 * dot * nx) * 0.95;
+          s.vy = (s.vy - 2 * dot * ny) * 0.95;
+          // Push out slightly so it doesn't re-collide on the next frame
+          s.x = cx + nx * 18;
+          s.y = cy + ny * 18 - s.h * 0.5;
+          s.bounces += 1;
+          b.hit = 1;
+          emitBurst(cx, cy, "#7ff7ff", 8, 130);
+          break;
+        }
+      }
 
       if (s.y + s.h >= FLOOR_Y) {
         emitBurst(s.x, FLOOR_Y, "#a9e4ff", 10, 130);
@@ -879,6 +936,50 @@
     }
   }
 
+  function drawBumpers() {
+    for (const b of bumpers) {
+      const glow = b.hit > 0 ? "#ffffff" : "#56f0ff";
+      ctx.save();
+      ctx.lineCap = "round";
+
+      // Outer neon bumper glow
+      ctx.strokeStyle = b.hit > 0 ? "rgba(180, 255, 255, 0.85)" : "rgba(86, 240, 255, 0.28)";
+      ctx.lineWidth = b.hit > 0 ? 18 : 14;
+      ctx.beginPath();
+      ctx.moveTo(b.x1, b.y1);
+      ctx.lineTo(b.x2, b.y2);
+      ctx.stroke();
+
+      // Solid metallic rail
+      ctx.strokeStyle = "#194362";
+      ctx.lineWidth = 10;
+      ctx.beginPath();
+      ctx.moveTo(b.x1, b.y1);
+      ctx.lineTo(b.x2, b.y2);
+      ctx.stroke();
+
+      // Highlight edge
+      ctx.strokeStyle = glow;
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(b.x1, b.y1);
+      ctx.lineTo(b.x2, b.y2);
+      ctx.stroke();
+
+      // End caps
+      ctx.fillStyle = glow;
+      for (const [ex, ey] of [
+        [b.x1, b.y1],
+        [b.x2, b.y2],
+      ]) {
+        ctx.beginPath();
+        ctx.arc(ex, ey, 4.5, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+  }
+
   function drawFragileCores() {
     for (const fc of fragileCores) {
       const ratio = fc.stability / 100;
@@ -1092,6 +1193,7 @@
 
     drawVaultBackground();
     drawPlatforms();
+    drawBumpers();
     drawFragileCores();
     drawCores();
     drawShards();
