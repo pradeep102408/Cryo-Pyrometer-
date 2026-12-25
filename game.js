@@ -2,6 +2,7 @@
   const canvas = document.getElementById("gameCanvas");
   const ctx = canvas.getContext("2d");
 
+  const levelEl = document.getElementById("level");
   const scoreEl = document.getElementById("score");
   const bestEl = document.getElementById("best");
   const heatFillEl = document.getElementById("heat-fill");
@@ -19,7 +20,8 @@
   const FLOOR_Y = 472;
 
   // Game state
-  let mode = "title"; // "title" | "playing" | "gameover"
+  let mode = "title"; // "title" | "playing" | "levelclear" | "gameover"
+  let currentLevel = 1;
   let score = 0;
   let best = Number(localStorage.getItem("frost_vault_best") || 0);
   let heat = 100;
@@ -85,7 +87,10 @@
     if (e.key.startsWith("Arrow")) keys.delete(e.key);
   });
 
-  startBtn.addEventListener("click", startGame);
+  startBtn.addEventListener("click", () => {
+    if (mode === "levelclear") startGame(2);
+    else startGame(1);
+  });
 
   // World platforms
   const platforms = [
@@ -190,12 +195,60 @@
   let coreSpawnTimer = 0;
   let shardSpawnTimer = 0;
 
-  function startGame() {
+  function loadLevel(lvl) {
+    currentLevel = lvl;
+    levelEl.textContent = String(lvl);
+
+    frostValves.length = 0;
+    iceObstacles.length = 0;
+    iceCracks.length = 0;
+
+    if (lvl === 1) {
+      frostValves.push(
+        { x: 96, y: 422, r: 22, color: "#ff5c8a", glow: "rgba(255, 92, 138, 0.45)", speed: 0.9, phase: 0.2, open: false, openAnim: 0, shake: 0 },
+        { x: 192, y: 318, r: 22, color: "#2de2e6", glow: "rgba(45, 226, 230, 0.45)", speed: -1.1, phase: 1.4, open: false, openAnim: 0, shake: 0 },
+        { x: 856, y: 422, r: 22, color: "#ffbe0b", glow: "rgba(255, 190, 11, 0.45)", speed: 1.3, phase: 2.1, open: false, openAnim: 0, shake: 0 }
+      );
+      iceObstacles.push(
+        { x: 255, y: FLOOR_Y, w: 48, h: 24 },
+        { x: 660, y: FLOOR_Y, w: 48, h: 24 }
+      );
+      iceCracks.push(
+        { x: 340, minX: 290, maxX: 460, w: 56, vx: 85, phase: 0 },
+        { x: 600, minX: 500, maxX: 650, w: 56, vx: -95, phase: Math.PI }
+      );
+    } else {
+      // Level 2: harder 5-valve puzzle & faster moving ice obstacles
+      frostValves.push(
+        { x: 60, y: 422, r: 21, color: "#ff5c8a", glow: "rgba(255, 92, 138, 0.45)", speed: 1.1, phase: 0.2, open: false, openAnim: 0, shake: 0 },
+        { x: 192, y: 318, r: 21, color: "#2de2e6", glow: "rgba(45, 226, 230, 0.45)", speed: -1.3, phase: 1.4, open: false, openAnim: 0, shake: 0 },
+        { x: 236, y: 162, r: 19, color: "#ffbe0b", glow: "rgba(255, 190, 11, 0.45)", speed: 1.4, phase: 2.1, open: false, openAnim: 0, shake: 0 },
+        { x: 724, y: 162, r: 19, color: "#9b5de5", glow: "rgba(155, 93, 229, 0.45)", speed: 1.2, phase: 0.8, open: false, openAnim: 0, shake: 0 },
+        { x: 768, y: 318, r: 21, color: "#00f5a0", glow: "rgba(0, 245, 160, 0.45)", speed: -1.4, phase: 3.0, open: false, openAnim: 0, shake: 0 }
+      );
+      iceObstacles.push(
+        { x: 165, y: FLOOR_Y, w: 48, h: 28 },
+        { x: 325, y: FLOOR_Y, w: 48, h: 28 },
+        { x: 590, y: FLOOR_Y, w: 48, h: 28 },
+        { x: 750, y: FLOOR_Y, w: 48, h: 28 },
+        { x: 458, y: 298, w: 44, h: 24 }
+      );
+      iceCracks.push(
+        { x: 240, minX: 215, maxX: 430, w: 56, vx: 135, phase: 0 },
+        { x: 540, minX: 490, maxX: 720, w: 56, vx: -145, phase: 1.5 },
+        { x: 390, minX: 365, maxX: 595, w: 44, vx: 115, phase: 3.1, y: 298 }
+      );
+    }
+  }
+
+  function startGame(lvl = 1) {
     mode = "playing";
-    score = 0;
+    if (lvl === 1) score = 0;
     heat = 100;
     elapsed = 0;
     shake = 0;
+
+    loadLevel(lvl);
 
     player.x = W / 2 - player.w / 2;
     player.y = FLOOR_Y - player.h;
@@ -493,10 +546,17 @@
         bestEl.textContent = best;
       }
       emitBurst(W / 2, H / 2 - 40, "#fff1b8", 28, 250);
-      mode = "gameover";
-      overlayTitleEl.textContent = "LEVEL 1 CLEAR!";
-      overlaySubEl.textContent = `All 3 valves opened — Score: ${score}`;
-      startBtn.textContent = "PLAY AGAIN";
+      if (currentLevel === 1) {
+        mode = "levelclear";
+        overlayTitleEl.textContent = "LEVEL 1 CLEAR!";
+        overlaySubEl.textContent = `Ready for Level 2: Harder 5-valve puzzle & faster ice cracks`;
+        startBtn.textContent = "NEXT LEVEL";
+      } else {
+        mode = "gameover";
+        overlayTitleEl.textContent = "LEVEL 2 CLEAR!";
+        overlaySubEl.textContent = `You conquered the Frost Vault! Final Score: ${score}`;
+        startBtn.textContent = "PLAY AGAIN";
+      }
       overlayEl.classList.remove("hidden");
       return;
     }
@@ -537,7 +597,8 @@
       if (
         player.hurtTimer <= 0 &&
         player.onGround &&
-        player.y + player.h >= FLOOR_Y - 4 &&
+        player.y + player.h >= (c.y || FLOOR_Y) - 4 &&
+        player.y + player.h <= (c.y || FLOOR_Y) + 12 &&
         player.x + player.w - 6 > c.x &&
         player.x + 6 < c.x + c.w
       ) {
@@ -1008,16 +1069,17 @@
 
   function drawIceCracks() {
     for (const c of iceCracks) {
+      const cy = c.y || FLOOR_Y;
       const glow = 0.55 + Math.sin(c.phase) * 0.25;
       const cx = c.x + c.w / 2;
 
       // Glowing fissure aura on floor
-      const g = ctx.createRadialGradient(cx, FLOOR_Y, 4, cx, FLOOR_Y, c.w * 0.65);
+      const g = ctx.createRadialGradient(cx, cy, 4, cx, cy, c.w * 0.65);
       g.addColorStop(0, `rgba(92, 224, 255, ${glow * 0.55})`);
       g.addColorStop(1, "rgba(0, 0, 0, 0)");
       ctx.fillStyle = g;
       ctx.beginPath();
-      ctx.arc(cx, FLOOR_Y, c.w * 0.65, Math.PI, 0, false);
+      ctx.arc(cx, cy, c.w * 0.65, Math.PI, 0, false);
       ctx.fill();
 
       // Deep dark jagged crack
@@ -1026,11 +1088,11 @@
       ctx.lineCap = "round";
       ctx.lineJoin = "round";
       ctx.beginPath();
-      ctx.moveTo(c.x, FLOOR_Y + 1);
-      ctx.lineTo(c.x + c.w * 0.24, FLOOR_Y + 9);
-      ctx.lineTo(c.x + c.w * 0.48, FLOOR_Y + 3);
-      ctx.lineTo(c.x + c.w * 0.72, FLOOR_Y + 11);
-      ctx.lineTo(c.x + c.w, FLOOR_Y + 2);
+      ctx.moveTo(c.x, cy + 1);
+      ctx.lineTo(c.x + c.w * 0.24, cy + 9);
+      ctx.lineTo(c.x + c.w * 0.48, cy + 3);
+      ctx.lineTo(c.x + c.w * 0.72, cy + 11);
+      ctx.lineTo(c.x + c.w, cy + 2);
       ctx.stroke();
 
       // Bright icy inner edge
