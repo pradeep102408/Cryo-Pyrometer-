@@ -127,6 +127,15 @@
     { x: 908, y: 422, r: 22, color: "#ff7f50", glow: "rgba(255, 127, 80, 0.45)", speed: -0.95, phase: 1.9, open: false, openAnim: 0, shake: 0 },
   ];
 
+  // Jagged ice spike obstacles the player must avoid
+  const iceObstacles = [
+    { x: 165, y: FLOOR_Y, w: 48, h: 28 },
+    { x: 325, y: FLOOR_Y, w: 48, h: 28 },
+    { x: 590, y: FLOOR_Y, w: 48, h: 28 },
+    { x: 750, y: FLOOR_Y, w: 48, h: 28 },
+    { x: 458, y: 298, w: 44, h: 24 },
+  ];
+
   // Angled bumper walls that bounce falling icicle projectiles
   const bumpers = [
     { x1: 230, y1: 120, x2: 330, y2: 175, hit: 0 },
@@ -504,6 +513,30 @@
       } else {
         const recoverRate = fc.shielded ? 22 : 8;
         fc.stability = Math.min(100, fc.stability + recoverRate * dt);
+      }
+    }
+
+    // Check collision with jagged ice obstacles
+    if (player.hurtTimer <= 0) {
+      for (const ob of iceObstacles) {
+        if (
+          player.x + player.w - 4 > ob.x + 6 &&
+          player.x + 4 < ob.x + ob.w - 6 &&
+          player.y + player.h > ob.y - ob.h + 8 &&
+          player.y < ob.y
+        ) {
+          heat = Math.max(0, heat - 18);
+          player.hurtTimer = 0.75;
+          player.vy = -380;
+          player.vx = player.x + player.w / 2 < ob.x + ob.w / 2 ? -220 : 220;
+          shake = 9;
+          emitBurst(ob.x + ob.w / 2, ob.y - ob.h * 0.5, "#8ce9ff", 16, 190);
+          if (heat <= 0) {
+            endGame("Hit an ice spike obstacle");
+            return;
+          }
+          break;
+        }
       }
     }
 
@@ -936,6 +969,43 @@
     }
   }
 
+  function drawIceObstacles() {
+    for (const ob of iceObstacles) {
+      const spikes = 3;
+      const sw = ob.w / spikes;
+      for (let i = 0; i < spikes; i++) {
+        const sx = ob.x + i * sw;
+        const sh = i === 1 ? ob.h : ob.h * 0.76;
+
+        // Glacial spike body
+        const g = ctx.createLinearGradient(sx, ob.y - sh, sx, ob.y);
+        g.addColorStop(0, "#e9fbff");
+        g.addColorStop(0.45, "#74d8ff");
+        g.addColorStop(1, "#1e6e94");
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.moveTo(sx, ob.y);
+        ctx.lineTo(sx + sw / 2, ob.y - sh);
+        ctx.lineTo(sx + sw, ob.y);
+        ctx.closePath();
+        ctx.fill();
+
+        // Crisp facet highlight
+        ctx.fillStyle = "rgba(255, 255, 255, 0.55)";
+        ctx.beginPath();
+        ctx.moveTo(sx + sw * 0.25, ob.y);
+        ctx.lineTo(sx + sw / 2, ob.y - sh);
+        ctx.lineTo(sx + sw * 0.52, ob.y);
+        ctx.closePath();
+        ctx.fill();
+
+        ctx.strokeStyle = "rgba(210, 248, 255, 0.75)";
+        ctx.lineWidth = 1;
+        ctx.stroke();
+      }
+    }
+  }
+
   function drawBumpers() {
     for (const b of bumpers) {
       const glow = b.hit > 0 ? "#ffffff" : "#56f0ff";
@@ -1193,6 +1263,7 @@
 
     drawVaultBackground();
     drawPlatforms();
+    drawIceObstacles();
     drawBumpers();
     drawFragileCores();
     drawCores();
