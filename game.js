@@ -348,8 +348,9 @@
       localStorage.setItem("frost_vault_best", String(best));
       bestEl.textContent = best;
     }
-    overlayTitleEl.textContent = "FROZEN OUT";
-    overlaySubEl.textContent = `${reason} — Final Score: ${score}`;
+    overlayEl.classList.remove("victory");
+    overlayTitleEl.textContent = "GAME OVER";
+    overlaySubEl.textContent = `${reason} — Score: ${score}  •  Best: ${best}`;
     startBtn.textContent = "PLAY AGAIN";
     overlayEl.classList.remove("hidden");
   }
