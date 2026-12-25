@@ -205,6 +205,33 @@ canvas {
   color: #9dcde6;
 }
 
+.how-to-play {
+  max-width: 520px;
+  padding: 14px 20px;
+  border-radius: 12px;
+  background: rgba(11, 28, 44, 0.78);
+  border: 1px solid rgba(140, 215, 255, 0.28);
+  text-align: left;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+}
+
+.how-to-play h3 {
+  font-size: 11px;
+  letter-spacing: 0.18em;
+  color: #8cc9e8;
+  margin-bottom: 8px;
+  text-align: center;
+}
+
+.how-to-play ul {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 13px;
+  color: #d4effc;
+}
+
 kbd {
   display: inline-block;
   padding: 2px 7px;
