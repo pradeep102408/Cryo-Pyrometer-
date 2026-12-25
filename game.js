@@ -10,6 +10,7 @@
   const kilnFillEl = document.getElementById("kiln-fill");
   const tempDownBtn = document.getElementById("temp-down");
   const tempUpBtn = document.getElementById("temp-up");
+  const restartBtn = document.getElementById("restart-btn");
   const overlayEl = document.getElementById("overlay");
   const overlayTitleEl = document.getElementById("overlay-title");
   const overlaySubEl = document.getElementById("overlay-sub");
@@ -91,6 +92,8 @@
     if (mode === "levelclear") startGame(2);
     else startGame(1);
   });
+
+  restartBtn.addEventListener("click", () => startGame(1));
 
   // World platforms
   const platforms = [
