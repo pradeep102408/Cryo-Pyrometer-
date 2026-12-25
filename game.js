@@ -117,23 +117,17 @@
     });
   }
 
-  // Colorful frost valves mounted on cryo pipes
+  // Colorful frost valves for Level 1 (easy 3-valve color puzzle)
   const frostValves = [
-    { x: 52, y: 422, r: 22, color: "#ff5c8a", glow: "rgba(255, 92, 138, 0.45)", speed: 0.9, phase: 0.2, open: false, openAnim: 0, shake: 0 },
+    { x: 96, y: 422, r: 22, color: "#ff5c8a", glow: "rgba(255, 92, 138, 0.45)", speed: 0.9, phase: 0.2, open: false, openAnim: 0, shake: 0 },
     { x: 192, y: 318, r: 22, color: "#2de2e6", glow: "rgba(45, 226, 230, 0.45)", speed: -1.1, phase: 1.4, open: false, openAnim: 0, shake: 0 },
-    { x: 236, y: 162, r: 19, color: "#ffbe0b", glow: "rgba(255, 190, 11, 0.45)", speed: 1.3, phase: 2.1, open: false, openAnim: 0, shake: 0 },
-    { x: 724, y: 162, r: 19, color: "#9b5de5", glow: "rgba(155, 93, 229, 0.45)", speed: 1.0, phase: 0.8, open: false, openAnim: 0, shake: 0 },
-    { x: 768, y: 318, r: 22, color: "#00f5a0", glow: "rgba(0, 245, 160, 0.45)", speed: -1.2, phase: 3.0, open: false, openAnim: 0, shake: 0 },
-    { x: 908, y: 422, r: 22, color: "#ff7f50", glow: "rgba(255, 127, 80, 0.45)", speed: -0.95, phase: 1.9, open: false, openAnim: 0, shake: 0 },
+    { x: 856, y: 422, r: 22, color: "#ffbe0b", glow: "rgba(255, 190, 11, 0.45)", speed: 1.3, phase: 2.1, open: false, openAnim: 0, shake: 0 },
   ];
 
-  // Jagged ice spike obstacles the player must avoid
+  // Basic ice spike obstacles for Level 1 (wide spacing, easy jumps)
   const iceObstacles = [
-    { x: 165, y: FLOOR_Y, w: 48, h: 28 },
-    { x: 325, y: FLOOR_Y, w: 48, h: 28 },
-    { x: 590, y: FLOOR_Y, w: 48, h: 28 },
-    { x: 750, y: FLOOR_Y, w: 48, h: 28 },
-    { x: 458, y: 298, w: 44, h: 24 },
+    { x: 255, y: FLOOR_Y, w: 48, h: 24 },
+    { x: 660, y: FLOOR_Y, w: 48, h: 24 },
   ];
 
   // Angled bumper walls that bounce falling icicle projectiles
@@ -487,12 +481,18 @@
       score += 50;
       heat = 100;
       scoreEl.textContent = String(score);
+      if (score > best) {
+        best = score;
+        localStorage.setItem("frost_vault_best", String(best));
+        bestEl.textContent = best;
+      }
       emitBurst(W / 2, H / 2 - 40, "#fff1b8", 28, 250);
-      frostValves.forEach((v) => {
-        v.open = false;
-        v.openAnim = 0;
-        v.shake = 0;
-      });
+      mode = "gameover";
+      overlayTitleEl.textContent = "LEVEL 1 CLEAR!";
+      overlaySubEl.textContent = `All 3 valves opened — Score: ${score}`;
+      startBtn.textContent = "PLAY AGAIN";
+      overlayEl.classList.remove("hidden");
+      return;
     }
 
     // Update fragile cores (overheat if kiln > 900°C; player proximity cools & shields them)
