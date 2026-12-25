@@ -24,7 +24,12 @@
       <div class="hud-item pyrometer-wrap">
         <span class="label">KILN</span>
         <button id="temp-down" class="pyro-btn" type="button" title="Lower temperature (Q)">&minus;</button>
-        <span id="kiln-temp" class="value pyro-val">750°C</span>
+        <div class="kiln-bar-wrap">
+          <div class="kiln-bar">
+            <div id="kiln-fill" class="kiln-fill"></div>
+          </div>
+          <span id="kiln-temp" class="value pyro-val">750°C</span>
+        </div>
         <button id="temp-up" class="pyro-btn" type="button" title="Raise temperature (E)">+</button>
       </div>
       <div class="hud-item">

@@ -6,6 +6,7 @@
   const bestEl = document.getElementById("best");
   const heatFillEl = document.getElementById("heat-fill");
   const kilnTempEl = document.getElementById("kiln-temp");
+  const kilnFillEl = document.getElementById("kiln-fill");
   const tempDownBtn = document.getElementById("temp-down");
   const tempUpBtn = document.getElementById("temp-up");
   const overlayEl = document.getElementById("overlay");
@@ -292,9 +293,21 @@
     kilnTemp += (targetKilnTemp - kilnTemp) * Math.min(1, dt * 4);
     const roundedTemp = Math.round(kilnTemp);
     kilnTempEl.textContent = `${roundedTemp}°C`;
-    if (kilnTemp < 650) kilnTempEl.style.color = "#7fd8ff";
-    else if (kilnTemp <= 900) kilnTempEl.style.color = "#ffd166";
-    else kilnTempEl.style.color = "#ff6b4a";
+    const kilnPct = Math.max(0, Math.min(100, ((kilnTemp - 400) / 800) * 100));
+    kilnFillEl.style.width = `${kilnPct}%`;
+    if (kilnTemp < 650) {
+      kilnTempEl.style.color = "#7fd8ff";
+      kilnFillEl.style.background = "linear-gradient(90deg, #3da9fc, #7fd8ff)";
+      kilnFillEl.style.boxShadow = "0 0 10px rgba(92, 200, 255, 0.65)";
+    } else if (kilnTemp <= 900) {
+      kilnTempEl.style.color = "#ffd166";
+      kilnFillEl.style.background = "linear-gradient(90deg, #ff9f1c, #ffd166)";
+      kilnFillEl.style.boxShadow = "0 0 10px rgba(255, 183, 3, 0.65)";
+    } else {
+      kilnTempEl.style.color = "#ff6b4a";
+      kilnFillEl.style.background = "linear-gradient(90deg, #ff5a36, #ff8566)";
+      kilnFillEl.style.boxShadow = "0 0 10px rgba(255, 90, 54, 0.7)";
+    }
 
     // Heat drains gradually, faster over time (optimal kiln slows drain)
     const kilnFactor = kilnTemp >= 650 && kilnTemp <= 900 ? 0.65 : kilnTemp < 650 ? 1.25 : 1.15;
