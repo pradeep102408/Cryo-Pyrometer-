@@ -124,6 +124,12 @@
     { x: 856, y: 422, r: 22, color: "#ffbe0b", glow: "rgba(255, 190, 11, 0.45)", speed: 1.3, phase: 2.1, open: false, openAnim: 0, shake: 0 },
   ];
 
+  // Moving ice cracks gliding across the vault floor
+  const iceCracks = [
+    { x: 340, minX: 290, maxX: 460, w: 56, vx: 85, phase: 0 },
+    { x: 600, minX: 500, maxX: 650, w: 56, vx: -95, phase: Math.PI },
+  ];
+
   // Basic ice spike obstacles for Level 1 (wide spacing, easy jumps)
   const iceObstacles = [
     { x: 255, y: FLOOR_Y, w: 48, h: 24 },
@@ -513,6 +519,37 @@
       } else {
         const recoverRate = fc.shielded ? 22 : 8;
         fc.stability = Math.min(100, fc.stability + recoverRate * dt);
+      }
+    }
+
+    // Update moving ice cracks and check player collision
+    for (const c of iceCracks) {
+      c.phase += dt * 5;
+      c.x += c.vx * dt;
+      if (c.x < c.minX) {
+        c.x = c.minX;
+        c.vx = Math.abs(c.vx);
+      } else if (c.x + c.w > c.maxX) {
+        c.x = c.maxX - c.w;
+        c.vx = -Math.abs(c.vx);
+      }
+
+      if (
+        player.hurtTimer <= 0 &&
+        player.onGround &&
+        player.y + player.h >= FLOOR_Y - 4 &&
+        player.x + player.w - 6 > c.x &&
+        player.x + 6 < c.x + c.w
+      ) {
+        heat = Math.max(0, heat - 15);
+        player.hurtTimer = 0.7;
+        player.vy = -340;
+        shake = 8;
+        emitBurst(c.x + c.w / 2, FLOOR_Y, "#6ce5ff", 14, 175);
+        if (heat <= 0) {
+          endGame("Fell into a moving ice crack");
+          return;
+        }
       }
     }
 
@@ -969,6 +1006,40 @@
     }
   }
 
+  function drawIceCracks() {
+    for (const c of iceCracks) {
+      const glow = 0.55 + Math.sin(c.phase) * 0.25;
+      const cx = c.x + c.w / 2;
+
+      // Glowing fissure aura on floor
+      const g = ctx.createRadialGradient(cx, FLOOR_Y, 4, cx, FLOOR_Y, c.w * 0.65);
+      g.addColorStop(0, `rgba(92, 224, 255, ${glow * 0.55})`);
+      g.addColorStop(1, "rgba(0, 0, 0, 0)");
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(cx, FLOOR_Y, c.w * 0.65, Math.PI, 0, false);
+      ctx.fill();
+
+      // Deep dark jagged crack
+      ctx.strokeStyle = "#04101c";
+      ctx.lineWidth = 6;
+      ctx.lineCap = "round";
+      ctx.lineJoin = "round";
+      ctx.beginPath();
+      ctx.moveTo(c.x, FLOOR_Y + 1);
+      ctx.lineTo(c.x + c.w * 0.24, FLOOR_Y + 9);
+      ctx.lineTo(c.x + c.w * 0.48, FLOOR_Y + 3);
+      ctx.lineTo(c.x + c.w * 0.72, FLOOR_Y + 11);
+      ctx.lineTo(c.x + c.w, FLOOR_Y + 2);
+      ctx.stroke();
+
+      // Bright icy inner edge
+      ctx.strokeStyle = `rgba(170, 240, 255, ${glow})`;
+      ctx.lineWidth = 2;
+      ctx.stroke();
+    }
+  }
+
   function drawIceObstacles() {
     for (const ob of iceObstacles) {
       const spikes = 3;
@@ -1263,6 +1334,7 @@
 
     drawVaultBackground();
     drawPlatforms();
+    drawIceCracks();
     drawIceObstacles();
     drawBumpers();
     drawFragileCores();
